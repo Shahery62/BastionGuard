@@ -1,0 +1,11 @@
+services:
+  bastionguard:
+    build: .
+    ports:
+      - "8080:8080"
+    volumes:
+      - bastion_data:/data
+    environment:
+      - BASTIONGUARD_API_KEY=${BASTIONGUARD_API_KEY:-}
+volumes:
+  bastion_data:

@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>bastionguard(1) — v20.0.0</title>
+  <style>
+    :root {
+      --bg: #0c0e11;
+      --bg-bar: #12151a;
+      --row-hover: #171b22;
+      --border: #242933;
+      --text: #d1d5db;
+      --bright: #f3f4f6;
+      --muted: #6e7681;
+      --ok: #3fb950;
+      --warn: #d29922;
+      --err: #f85149;
+      --link: #58a6ff;
+      --mono: ui-monospace, "JetBrains Mono", SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    [data-theme="light"] {
+      --bg: #fafafa;
+      --bg-bar: #efefef;
+      --row-hover: #e5e7eb;
+      --border: #d1d5db;
+      --text: #1f2937;
+      --bright: #111827;
+      --muted: #6b7280;
+      --ok: #15803d;
+      --warn: #b45309;
+      --err: #b91c1c;
+      --link: #1d4ed8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.45;
+      font-variant-numeric: tabular-nums;
+    }
+    .statusline {
+      background: var(--bg-bar);
+      border-bottom: 1px solid var(--border);
+      padding: 6px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .statusline strong { color: var(--bright); }
+    .metrics-inline { color: var(--muted); display: flex; gap: 14px; flex-wrap: wrap; }
+    .metrics-inline span b { color: var(--bright); font-weight: 600; }
+    .tabs {
+      border-bottom: 1px solid var(--border);
+      padding: 0 14px;
+      display: flex;
+      gap: 2px;
+      background: var(--bg);
+      overflow-x: auto;
+    }
+    .tab {
+      background: none;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--muted);
+      padding: 7px 12px;
+      cursor: pointer;
+      font: inherit;
+      font-weight: 600;
+    }
+    .tab.active { color: var(--bright); border-bottom-color: var(--link); }
+    .cmdbar {
+      border-bottom: 1px solid var(--border);
+      padding: 7px 14px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      background: var(--bg);
+      flex-wrap: wrap;
+    }
+    .prompt { color: var(--ok); font-weight: 700; }
+    input, select, textarea, button {
+      font: inherit;
+      background: var(--bg-bar);
+      color: var(--bright);
+      border: 1px solid var(--border);
+      padding: 4px 8px;
+      border-radius: 0;
+    }
+    input.grow { flex: 1; min-width: 200px; }
+    button { cursor: pointer; }
+    button:hover { background: var(--row-hover); }
+    button.run { border-color: var(--link); color: var(--link); font-weight: 700; }
+    .wrap { padding: 0 14px 14px; }
+    .sec-title {
+      margin: 12px 0 4px;
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      display: flex;
+      justify-content: space-between;
+    }
+    table { width: 100%; border-collapse: collapse; }
+    th, td {
+      text-align: left;
+      padding: 5px 8px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    td.wrap-col { white-space: normal; }
+    th { color: var(--muted); font-size: 11px; text-transform: uppercase; font-weight: 600; }
+    tbody tr:hover { background: var(--row-hover); }
+    .c-ok { color: var(--ok); font-weight: 700; }
+    .c-warn { color: var(--warn); font-weight: 700; }
+    .c-err { color: var(--err); font-weight: 700; }
+    .c-muted { color: var(--muted); }
+    .act {
+      background: none; border: none; color: var(--link); padding: 0 4px;
+      cursor: pointer; text-decoration: underline; font: inherit;
+    }
+    .tail {
+      margin-top: 14px;
+      border-top: 1px solid var(--border);
+      padding: 8px 14px;
+      background: var(--bg-bar);
+      color: var(--muted);
+      font-size: 11.5px;
+    }
+    .tail div { padding: 1px 0; }
+    .hidden { display: none; }
+    a { color: var(--link); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="statusline">
+    <div>
+      <strong>bastionguard</strong> <span class="c-muted">v20.0.0 · 100 modules · syxherrya</span>
+    </div>
+    <div class="metrics-inline">
+      <span>secrets:<b id="k-sec">0</b></span>
+      <span>web:<b id="k-web">—</b></span>
+      <span>fim:<b id="k-fim">0</b></span>
+      <span>risky_ports:<b id="k-ports">0</b></span>
+      <span>blocked:<b id="k-blk">0</b></span>
+      <a href="/api/export.sarif" target="_blank">sarif</a>
+      <a href="/api/export.csv">csv</a>
+      <a href="/metrics" target="_blank">metrics</a>
+      <a href="/api/blocklist?format=ufw" id="blk-link" target="_blank">ufw.rules</a>
+      <button type="button" onclick="loadDemo()">seed</button>
+      <button type="button" onclick="toggleTheme()" id="theme-btn">light</button>
+    </div>
+  </div>
+
+  <nav class="tabs">
+    <button class="tab active" onclick="setTab('all', this)">[0] OVERVIEW</button>
+    <button class="tab" onclick="setTab('secrets', this)">[1] SECRETS</button>
+    <button class="tab" onclick="setTab('fim', this)">[2] FIM (SHA-256)</button>
+    <button class="tab" onclick="setTab('web', this)">[3] HEADERS/TLS</button>
+    <button class="tab" onclick="setTab('ports', this)">[4] PORTS</button>
+    <button class="tab" onclick="setTab('logs', this)">[5] LOGS/FW</button>
+    <button class="tab" onclick="setTab('modules', this); loadModules()">[6] MODULES (100)</button>
+  </nav>
+
+  <div class="cmdbar">
+    <span class="prompt">$</span>
+    <select id="cmd-mode">
+      <option value="scan">bastionguard scan</option>
+      <option value="fim-init">bastionguard fim-init</option>
+      <option value="fim-verify">bastionguard fim-verify</option>
+      <option value="audit-url">bastionguard audit-url</option>
+      <option value="ports">bastionguard ports</option>
+    </select>
+    <input id="cmd-arg" class="grow" placeholder="./src  or  https://example.com  or  127.0.0.1" />
+    <button type="button" class="run" onclick="runCommand()">RUN</button>
+  </div>
+
+  <div class="wrap">
+    <div id="sec-secrets">
+      <div class="sec-title">
+        <span>Secret &amp; Config Hygiene Findings</span>
+        <select id="sec-filter" onchange="loadSummary()" style="padding:1px 4px;font-size:11px;">
+          <option value="">filter: all</option>
+          <option value="open">filter: open</option>
+          <option value="critical">filter: critical</option>
+        </select>
+      </div>
+      <table>
+        <thead><tr><th>ID</th><th>SEV</th><th>RULE</th><th>LOCATION</th><th>EVIDENCE</th><th>ENTROPY</th><th>STATE</th><th>TRIAGE</th></tr></thead>
+        <tbody id="tb-secrets"></tbody>
+      </table>
+    </div>
+
+    <div id="sec-web">
+      <div class="sec-title"><span>HTTP Security Headers &amp; TLS Posture</span></div>
+      <table>
+        <thead><tr><th>TARGET</th><th>GRADE</th><th>SCORE</th><th>TLS</th><th>EXPIRES</th><th>MISSING HEADERS</th></tr></thead>
+        <tbody id="tb-web"></tbody>
+      </table>
+    </div>
+
+    <div id="sec-ports">
+      <div class="sec-title"><span>TCP Port Exposure</span></div>
+      <table>
+        <thead><tr><th>HOST</th><th>STATUS</th><th>OPEN PORTS</th><th>RISKY PORTS</th><th>TIMESTAMP</th></tr></thead>
+        <tbody id="tb-ports"></tbody>
+      </table>
+    </div>
+
+    <div id="sec-logs">
+      <div class="sec-title">
+        <span>SOC Log Anomalies &amp; Firewall Deny List</span>
+        <select id="blk-fmt" onchange="document.getElementById('blk-link').href='/api/blocklist?format='+this.value" style="padding:1px 4px;font-size:11px;">
+          <option value="ufw">ufw</option>
+          <option value="iptables">iptables</option>
+          <option value="nginx">nginx</option>
+        </select>
+      </div>
+      <table>
+        <thead><tr><th>IP</th><th>TYPE</th><th>SEV</th><th>HITS</th><th>SAMPLE</th><th>FW</th></tr></thead>
+        <tbody id="tb-logs"></tbody>
+      </table>
+    </div>
+
+
+    <div id="sec-modules" class="hidden">
+      <div class="sec-title">
+        <span>Security Module Registry (100 Modules)</span>
+        <select id="mod-cat" onchange="loadModules()" style="padding:1px 4px;font-size:11px;">
+          <option value="">category: all (100)</option>
+          <option value="secrets">secrets (10)</option>
+          <option value="sast">sast (10)</option>
+          <option value="fim">fim (10)</option>
+          <option value="web">web (10)</option>
+          <option value="net">net (10)</option>
+          <option value="host">host (10)</option>
+          <option value="cloud">cloud (10)</option>
+          <option value="soc">soc (10)</option>
+          <option value="gov">gov (10)</option>
+          <option value="ir">ir (10)</option>
+        </select>
+      </div>
+      <table>
+        <thead><tr><th>ID</th><th>CAT</th><th>MODULE</th><th>DESCRIPTION</th><th>TARGET</th><th>ACTION</th></tr></thead>
+        <tbody id="tb-modules"></tbody>
+      </table>
+      <pre id="mod-out" class="hidden" style="margin:8px 0 0;padding:8px;border:1px solid var(--border);background:var(--bg-bar);max-height:220px;overflow:auto;"></pre>
+    </div>
+
+    <div id="sec-fim" class="hidden">
+      <div class="sec-title"><span>FIM Verification Output</span></div>
+      <pre id="fim-out" style="margin:0;padding:8px;border:1px solid var(--border);background:var(--bg-bar);">Run `bastionguard fim-init &lt;path&gt;` then `bastionguard fim-verify &lt;path&gt;` above.</pre>
+    </div>
+  </div>
+
+  <div class="tail" id="audit-tail"></div>
+
+  <script>
+    let currentTab = "all";
+    function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+    function setTab(tab, btn) {
+      currentTab = tab;
+      document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+      const map = { secrets: "sec-secrets", web: "sec-web", ports: "sec-ports", logs: "sec-logs", fim: "sec-fim", modules: "sec-modules" };
+      for (const [k, id] of Object.entries(map)) {
+        const el = document.getElementById(id);
+        el.classList.toggle("hidden", tab !== "all" && tab !== k);
+      }
+      if (tab === "all") { document.getElementById("sec-fim").classList.add("hidden"); document.getElementById("sec-modules").classList.add("hidden"); }
+    }
+
+    function applyTheme(t) {
+      document.documentElement.setAttribute("data-theme", t);
+      localStorage.setItem("bastion_theme", t);
+      document.getElementById("theme-btn").textContent = t === "light" ? "dark" : "light";
+    }
+    function toggleTheme() { applyTheme((document.documentElement.getAttribute("data-theme") || "dark") === "dark" ? "light" : "dark"); }
+
+    async function runCommand() {
+      const mode = document.getElementById("cmd-mode").value;
+      const arg = document.getElementById("cmd-arg").value.trim();
+      if (!arg) return;
+      const routes = {
+        "scan": ["/api/scan", { path: arg }],
+        "fim-init": ["/api/fim/init", { path: arg }],
+        "fim-verify": ["/api/fim/verify", { path: arg }],
+        "audit-url": ["/api/audit-url", { url: arg }],
+        "ports": ["/api/scan-ports", { host: arg }],
+      };
+      const [url, body] = routes[mode];
+      const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const data = await res.json();
+      if (mode.startsWith("fim")) {
+        document.getElementById("sec-fim").classList.remove("hidden");
+        document.getElementById("fim-out").textContent = JSON.stringify(data, null, 2);
+      }
+      loadSummary();
+    }
+
+
+    async function loadModules() {
+      const cat = document.getElementById("mod-cat").value;
+      const r = await fetch("/api/modules" + (cat ? "?category=" + encodeURIComponent(cat) : ""));
+      const d = await r.json();
+      document.getElementById("tb-modules").innerHTML = (d.modules || []).map(m => `
+        <tr>
+          <td class="c-muted">${esc(m.id)}</td>
+          <td>${esc(m.category)}</td>
+          <td><strong>${esc(m.name)}</strong></td>
+          <td class="wrap-col c-muted">${esc(m.description)}</td>
+          <td class="c-muted">${esc(m.default_target)}</td>
+          <td><span class="act" onclick="runMod('${esc(m.id)}', '${esc(m.default_target)}')">run</span></td>
+        </tr>`).join("");
+    }
+    async function runMod(id, defTarget) {
+      const arg = document.getElementById("cmd-arg").value.trim() || defTarget;
+      const r = await fetch("/api/modules/run", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({module_id: id, target: arg})
+      });
+      const out = await r.json();
+      const pre = document.getElementById("mod-out");
+      pre.classList.remove("hidden");
+      pre.textContent = JSON.stringify(out, null, 2);
+      loadSummary();
+    }
+
+    async function loadSummary() {
+      const res = await fetch("/api/summary");
+      const data = await res.json();
+      const k = data.kpis || {};
+      document.getElementById("k-sec").textContent = k.open_secrets ?? 0;
+      document.getElementById("k-web").textContent = k.avg_web_grade ?? "—";
+      document.getElementById("k-fim").textContent = k.fim_files ?? 0;
+      document.getElementById("k-ports").textContent = k.risky_ports ?? 0;
+      document.getElementById("k-blk").textContent = k.blocked_ips ?? 0;
+
+      const filt = document.getElementById("sec-filter").value;
+      const secs = (data.secret_findings || []).filter(f => (!filt || (filt === "open" && f.status === "open") || f.severity === filt));
+      document.getElementById("tb-secrets").innerHTML = secs.map(f => `
+        <tr>
+          <td class="c-muted">#${f.id}</td>
+          <td class="${f.severity === "critical" ? "c-err" : "c-warn"}">${esc(f.severity)}</td>
+          <td>${esc(f.rule_id)}</td>
+          <td>${esc(f.file_path)}:${f.line_num}</td>
+          <td>${esc(f.snippet_masked)}</td>
+          <td class="c-muted">${f.entropy}</td>
+          <td class="${f.status === "open" ? "c-err" : "c-ok"}">${esc(f.status)}</td>
+          <td>${f.status === "open" ? `<button class="act" onclick="setSecret(${f.id},'resolved')">resolve</button><button class="act" onclick="setSecret(${f.id},'false_positive')">ignore</button>` : `<button class="act" onclick="setSecret(${f.id},'open')">reopen</button>`}</td>
+        </tr>
+      `).join("") || '<tr><td colspan="8" class="c-muted">no findings</td></tr>';
+
+      document.getElementById("tb-web").innerHTML = (data.web_audits || []).map(a => `
+        <tr>
+          <td>${esc(a.url)}</td>
+          <td class="${a.score >= 80 ? "c-ok" : "c-warn"}">${esc(a.grade)}</td>
+          <td>${a.score}/100</td>
+          <td>${esc(a.tls_version || "-")}</td>
+          <td>${a.tls_days_left !== null ? a.tls_days_left + "d" : "-"}</td>
+          <td class="wrap-col c-muted">${esc((a.missing_headers || []).join(", ") || "none")}</td>
+        </tr>
+      `).join("") || '<tr><td colspan="6" class="c-muted">no web audits</td></tr>';
+
+      document.getElementById("tb-ports").innerHTML = (data.port_audits || []).map(p => `
+        <tr>
+          <td>${esc(p.host)}</td>
+          <td class="${p.risky_ports.length ? "c-warn" : "c-ok"}">${p.risky_ports.length ? "WARN" : "OK"}</td>
+          <td>${esc(p.open_ports.join(", ") || "-")}</td>
+          <td class="${p.risky_ports.length ? "c-err" : "c-muted"}">${esc(p.risky_ports.join(", ") || "none")}</td>
+          <td class="c-muted">${esc(p.audited_at)}</td>
+        </tr>
+      `).join("") || '<tr><td colspan="5" class="c-muted">no port scans</td></tr>';
+
+      document.getElementById("tb-logs").innerHTML = (data.log_alerts || []).map(a => `
+        <tr>
+          <td><strong>${esc(a.source_ip)}</strong></td>
+          <td>${esc(a.alert_type)}</td>
+          <td class="${a.severity === "critical" ? "c-err" : "c-warn"}">${esc(a.severity)}</td>
+          <td>${a.hit_count}</td>
+          <td class="wrap-col c-muted">${esc(a.sample_event)}</td>
+          <td><button class="act" onclick="toggleBlock(${a.id}, ${a.blocked ? "false" : "true"})">${a.blocked ? "unblock" : "block"}</button></td>
+        </tr>
+      `).join("") || '<tr><td colspan="6" class="c-muted">no log alerts</td></tr>';
+
+      document.getElementById("audit-tail").innerHTML = (data.audit_log || []).slice(0, 4).map(a =>
+        `<div>[${esc(a.created_at)}] ${esc(a.action)} ${esc(a.target)} ${esc(a.detail)}</div>`
+      ).join("") || "<div>audit_log: empty</div>";
+    }
+
+    async function setSecret(id, status) {
+      await fetch(`/api/secrets/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
+      loadSummary();
+    }
+    async function toggleBlock(id, blocked) {
+      await fetch(`/api/alerts/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ blocked }) });
+      loadSummary();
+    }
+    async function loadDemo() {
+      await fetch("/api/demo", { method: "POST" });
+      loadSummary();
+    }
+
+    applyTheme(localStorage.getItem("bastion_theme") || "dark");
+    loadSummary();
+  </script>
+</body>
+</html>

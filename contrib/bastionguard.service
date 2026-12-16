@@ -1,0 +1,20 @@
+[Unit]
+Description=BastionGuard AppSec & SOC Triage Console
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=bastionguard
+Group=bastionguard
+WorkingDirectory=/opt/bastionguard
+Environment=BASTIONGUARD_API_KEY=change-this-api-key
+ExecStart=/usr/bin/python3 -m bastionguard.cli --db /var/lib/bastionguard/bastion.db serve --host 0.0.0.0 --port 8080
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/bastionguard
+
+[Install]
+WantedBy=multi-user.target

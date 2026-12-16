@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bastionguard"
+version = "20.0.0"
+description = "Zero-dependency 100-module AppSec, Host Hardening, Network/PCAP, Cloud/IaC, SOC, and IR Forensics suite."
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+authors = [{name = "syxherrya"}]
+dependencies = []
+
+[project.scripts]
+bastionguard = "bastionguard.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+bastionguard = ["static/*.html"]
